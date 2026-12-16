@@ -6,14 +6,29 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Movement 62 — PINNED release signing. key.properties + gork-release.keystore
-// are committed to the repo on purpose (see android/.gitignore): the old
-// debug-keystore signing produced a different key on every build-box recycle,
-// so every update collided with the installed app ("package has conflicts").
+// Issue #51 (2026-12-11 security sweep): the Movement 62 pinned keystore + its
+// passwords were PUBLIC in git history and are burned. Signing material now
+// comes only from outside the repo, in priority order:
+//   1. local UNTRACKED android/key.properties (storeFile/storePassword/keyAlias/keyPassword)
+//   2. env vars GORK_KEYSTORE_FILE / GORK_KEYSTORE_PASSWORD / GORK_KEY_ALIAS / GORK_KEY_PASSWORD
+// If neither yields an existing keystore file with passwords, release builds
+// fall back to DEBUG signing with a loud warning - never red on missing secrets
+// (same fail-open contract as voicetype PR #4), but such output must never be
+// distributed as the release identity. The checkNoTrackedSigningMaterial task
+// fails the build if git ever tracks signing material again.
 val keystoreProperties = Properties().apply {
     val f = rootProject.file("key.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
+
+fun signingValue(propKey: String, envName: String): String? =
+    keystoreProperties.getProperty(propKey)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(envName)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = signingValue("storeFile", "GORK_KEYSTORE_FILE")
+val releaseStorePassword = signingValue("storePassword", "GORK_KEYSTORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "GORK_KEY_ALIAS") ?: "gork"
+val releaseKeyPassword = signingValue("keyPassword", "GORK_KEY_PASSWORD")
 
 android {
     namespace = "dev.shayan.gork"
@@ -57,14 +72,27 @@ android {
 
     buildTypes {
         release {
-            // Movement 62 — the PINNED keystore (committed to the repo), not
-            // the debug keys: see the note above and android/key.properties.
-            signingConfig = signingConfigs.create("gorkRelease").apply {
-                storeFile = file(
-                    keystoreProperties.getProperty("storeFile", "gork-release.keystore"))
-                storePassword = keystoreProperties.getProperty("storePassword", "")
-                keyAlias = keystoreProperties.getProperty("keyAlias", "gork")
-                keyPassword = keystoreProperties.getProperty("keyPassword", "")
+            val canSignRelease = releaseStoreFile != null &&
+                releaseStorePassword != null && releaseKeyPassword != null &&
+                file(releaseStoreFile!!).exists()
+            if (canSignRelease) {
+                // Local untracked keystore (issue #51 contract).
+                signingConfig = signingConfigs.create("gorkRelease").apply {
+                    storeFile = file(releaseStoreFile!!)
+                    storePassword = releaseStorePassword!!
+                    keyAlias = releaseKeyAlias
+                    keyPassword = releaseKeyPassword!!
+                }
+            } else {
+                // Fail-open (voicetype PR #4 contract): missing/unusable local
+                // signing material must never turn the build red.
+                println(
+                    "WARNING: no usable gork release signing material " +
+                    "(tracked keystore removed per issue #51; provide an " +
+                    "untracked android/key.properties or GORK_KEYSTORE_* env). " +
+                    "Falling back to DEBUG signing - do NOT distribute this as " +
+                    "the release identity.")
+                signingConfig = signingConfigs.getByName("debug")
             }
         }
     }
@@ -88,6 +116,32 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// Issue #51 remediation 5 - tracked-signing-material guard: the build fails
+// if git ever tracks keystore/key.properties again. Outside a git work tree
+// (tarball builds) `git ls-files` fails -> treated as pass.
+val checkNoTrackedSigningMaterial = tasks.register("checkNoTrackedSigningMaterial") {
+    doLast {
+        val proc = ProcessBuilder(
+            "git", "ls-files", "--", "key.properties", "app/gork-release.keystore",
+            "*.keystore", "*.jks")
+            .directory(rootProject.projectDir)
+            .start()
+        val tracked = proc.inputStream.bufferedReader().readText().trim()
+        val failed = proc.waitFor() != 0
+        if (!failed && tracked.isNotEmpty()) {
+            throw GradleException(
+                "Signing material tracked in git (issue #51): $tracked - untrack it.")
+        }
+    }
+}
+tasks.whenTaskAdded {
+    if (name.startsWith("assemble") || name.startsWith("bundle")) {
+        if (name.contains("Release")) {
+            dependsOn(checkNoTrackedSigningMaterial)
+        }
+    }
 }
 
 dependencies {
