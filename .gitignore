@@ -46,3 +46,10 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# gork-mind
+mind/.env
+mind/data/
+mind/*.log
+.secrets/
+node_modules/
