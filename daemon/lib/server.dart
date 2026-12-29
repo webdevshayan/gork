@@ -329,6 +329,46 @@ Router buildRouter(Daemon daemon,
     });
   });
 
+  // The phone (or the mind proxy) hands a secret straight into the sealed
+  // vault so fill_secret can use it — passwords, OTPs, pass codes, links.
+  // The value travels once over the authenticated channel, is sealed at rest
+  // (0600 vault.json), is NEVER echoed back by any endpoint, never logged,
+  // and never enters a model context: the agent only ever knows the label.
+  router.post('/v1/vault/entries', (Request request) async {
+    if (vaultDir == null) {
+      return _json({'error': 'vault not wired in this daemon'}, 500);
+    }
+    final raw = await request.readAsString();
+    final Map<String, dynamic> body;
+    try {
+      body = raw.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(raw) as Map<String, dynamic>;
+    } on FormatException {
+      return _json({'error': 'body must be JSON'}, 400);
+    }
+    final label = body['label'];
+    final value = body['value'];
+    if (label is! String || label.trim().isEmpty || label.contains('/')) {
+      return _json({'error': 'label must be a non-empty path-free string'}, 400);
+    }
+    if (value is! String || value.trim().isEmpty) {
+      return _json({'error': 'value is required'}, 400);
+    }
+    await writeVaultSecret(vaultDir, label.trim(), value);
+    return _json({'stored': true, 'sealed': true, 'label': label.trim()}, 201);
+  });
+
+  // Remove a vault label (one-time secrets clean themselves up this way).
+  // Labels only in responses — never values.
+  router.delete('/v1/vault/entries/<label>', (Request request, String label) async {
+    if (vaultDir == null) {
+      return _json({'error': 'vault not wired in this daemon'}, 500);
+    }
+    final removed = await deleteVaultSecret(vaultDir, label);
+    return _json({'removed': removed});
+  });
+
   // Movement 61 — the Google Cloud Console credentials.json travels to the
   // VPS exactly ONCE (the phone's Google screen POSTs it here). Sealed into
   // the vault like any other entry: 0600 file, values never read back —

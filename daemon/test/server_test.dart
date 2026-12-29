@@ -139,8 +139,11 @@ class FakeLlm implements LlmCaller {
 
 const noopNotifier = NoopNotifier();
 
-Request _req(String method, String path, {Map<String, String>? headers}) =>
-    Request(method, Uri.parse('http://test.local$path'), headers: headers);
+Request _req(String method, String path,
+        {Map<String, String>? headers, Object? body}) =>
+    Request(method, Uri.parse('http://test.local$path'),
+        headers: headers,
+        body: body == null ? null : jsonEncode(body));
 
 Future<Map<String, dynamic>> _body(Response res) async =>
     jsonDecode(await res.readAsString()) as Map<String, dynamic>;
@@ -408,6 +411,68 @@ void main() {
       expect(res.statusCode, 500);
       final body = await _body(res);
       expect(body['error'], contains('vault not wired'));
+    });
+  });
+
+  group('POST/DELETE /v1/vault/entries — hand a secret to the sealed vault', () {
+    test('stores a secret the agent can USE but never READ back', () async {
+      final dir = await Directory.systemTemp.createTemp('gork-vault-write');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final handler = buildHandler(makeDaemon(), vaultDir: dir.path);
+      final res = await handler(_req('POST', '/v1/vault/entries',
+          body: {'label': 'gmail-login', 'value': 'otp-778899'}));
+      expect(res.statusCode, 201);
+      final body = await _body(res);
+      expect(body['stored'], true);
+      expect(body['sealed'], true);
+      expect(body['label'], 'gmail-login');
+      // the value never travels back through any response
+      expect(jsonEncode(body), isNot(contains('otp-778899')));
+      // labels listing stays value-free
+      final list = await handler(_req('GET', '/v1/vault'));
+      final listBody = await _body(list);
+      expect(
+        [for (final e in listBody['entries'] as List) e['label']],
+        ['gmail-login'],
+      );
+      expect(jsonEncode(listBody), isNot(contains('otp-778899')));
+      // sealed at rest where fill_secret reads it
+      expect(readVaultSecret(dir.path, 'gmail-login'), 'otp-778899');
+    });
+
+    test('rejects an empty value and a path-y label honestly', () async {
+      final dir = await Directory.systemTemp.createTemp('gork-vault-write');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final handler = buildHandler(makeDaemon(), vaultDir: dir.path);
+      final noValue = await handler(_req('POST', '/v1/vault/entries',
+          body: {'label': 'x', 'value': ''}));
+      expect(noValue.statusCode, 400);
+      final badLabel = await handler(_req('POST', '/v1/vault/entries',
+          body: {'label': 'a/b', 'value': 'v'}));
+      expect(badLabel.statusCode, 400);
+    });
+
+    test('DELETE removes a label and answers removed true/false', () async {
+      final dir = await Directory.systemTemp.createTemp('gork-vault-write');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      await writeVaultSecret(dir.path, 'one-time', 'v');
+      final handler = buildHandler(makeDaemon(), vaultDir: dir.path);
+      final res = await handler(_req('DELETE', '/v1/vault/entries/one-time'));
+      expect(res.statusCode, 200);
+      expect((await _body(res))['removed'], true);
+      final again = await handler(_req('DELETE', '/v1/vault/entries/one-time'));
+      expect((await _body(again))['removed'], false);
+    });
+
+    test('stays behind the shared-secret gate like every other route',
+        () async {
+      final dir = await Directory.systemTemp.createTemp('gork-vault-write');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final handler = buildHandler(makeDaemon(), secret: 's3cret',
+          vaultDir: dir.path);
+      final res = await handler(_req('POST', '/v1/vault/entries',
+          body: {'label': 'x', 'value': 'v'}));
+      expect(res.statusCode, 401);
     });
   });
 

@@ -122,6 +122,27 @@ export async function handle(brain, { method, url, body, headers = {} }) {
       case m === "POST" && p === "/v1/shell":
         out = await h.shell(brain, input);
         break;
+      case m === "POST" && p === "/v1/secrets/handoff":
+        out = await h.saveHandoffSecret(brain, input);
+        break;
+      case m === "GET" && p === "/v1/secrets/handoff":
+        out = { status: 200, body: h.listHandoff(brain) };
+        break;
+      case m === "DELETE" && /^\/v1\/secrets\/handoff\/[^/]+$/.test(p):
+        out = await h.deleteHandoff(brain, decodeURIComponent(p.split("/")[4]));
+        break;
+      case m === "POST" && p === "/v1/browser/control":
+        out = await h.browserControl(brain, input);
+        break;
+      case m === "GET" && p === "/v1/browser/state":
+        out = await h.browserState(brain);
+        break;
+      case m === "GET" && p === "/v1/agent/presence":
+        out = { status: 200, body: await h.agentPresence(brain) };
+        break;
+      case m === "POST" && p === "/api/agent/standby":
+        out = await h.setStandby(brain, input);
+        break;
       // ---- mind-only layer ----
       case m === "POST" && p === "/api/agent":
         out = await h.apiAgent(brain, input);

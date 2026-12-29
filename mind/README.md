@@ -88,6 +88,34 @@ GORK_HOME=~/.gork-mind-state
 $EDITOR $GORK_HOME/config.env   # or export GORK_* env vars before install
 ```
 
+## What v1.1.0 added — the alive layer
+
+- **Live-aware generation**: when you message him while he's typing, the
+  in-flight turn absorbs your message between tool rounds (journalled as an
+  `interjection`) and reshapes the reply — he alters what he was about to say.
+  A message landing during a plain generation triggers one fold-in round.
+- **Coalescing (fewer provider calls)**: a burst of N texts becomes ONE
+  provider turn and ONE real reply bubble; the earlier messages carry a tiny
+  `☝️ got all of it — answering below` ack so no phone poller ever hangs.
+- **Multi-key rotation**: `GORK_API_KEYS` (comma-separated) joins
+  `GORK_API_KEY` as a key pool; 429/401/402/403/5xx rotate to the next key
+  (persisted round-robin). Config-pushed keys are sealed at rest now.
+- **Secret handoff (he can USE, never READ)**: `POST /v1/secrets/handoff`
+  `{label, value, ttlSeconds?, oneTime?, pushToBox?}` — sealed AES-256-GCM,
+  TTL'd, one-time-consume, never returned by any endpoint, never journalled
+  (valueless marker only), never in model context. With `GORK_REMOTE_URL`
+  wired, the value is also sealed into the **box's** vault (daemon
+  `POST /v1/vault/entries`, new in daemon 0.7.0) where `fill_secret` uses it.
+- **Browser takeover**: `POST /v1/browser/control` `{action|command:
+  pause|resume|stop|takeover}` — agent-driven browser ops then yield with an
+  honest error while you drive the same session; phone-originated ops always
+  pass through. `GET /v1/browser/state` merges live status + control.
+- **Standby**: `POST /api/agent/standby` `{on:true}` — he goes quiet: no
+  proactive reviews, no self-spawn wake-ups, until you flip it back.
+- **Presence**: `GET /v1/agent/presence` — awake, standby, provider/key count,
+  queued/running jobs, pending spawns, memory totals, browser control. The
+  "he's there, steering, waiting for you" pill.
+
 ## Notes
 
 - Config changes via `POST /config` apply live (overlay beats env, daemon

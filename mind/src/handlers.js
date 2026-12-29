@@ -7,12 +7,15 @@
 
 import crypto from "node:crypto";
 import { getConfig, llmConfigured, notify } from "./llm.js";
+import { sealText, openText, isSealed } from "./seal.js";
 import { runAgentTurn, enqueueSpawn, processSpawns, brainStats } from "./agent.js";
 import { runDueTasks, processQueuedJobs, proactiveReview } from "./proactive.js";
 import { record, recall, remember, setGoal, readAllEvents, journalSummary } from "./memory.js";
 
-const VERSION = "1.0.0";
-const CONFIG_KEYS = ["GORK_API_KEY", "GORK_BASE_URL", "GORK_MODEL", "NTFY_TOPIC", "GORK_PORT"];
+const VERSION = "1.1.0";
+const CONFIG_KEYS = ["GORK_API_KEY", "GORK_API_KEYS", "GORK_BASE_URL", "GORK_MODEL", "NTFY_TOPIC", "GORK_PORT"];
+// secret-class config values are sealed at rest in state.json (never plaintext)
+const SECRET_CONFIG_KEYS = new Set(["GORK_API_KEY", "GORK_API_KEYS"]);
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -22,25 +25,19 @@ export class HttpError extends Error {
 }
 
 // ------------------------------------------------------------- sealing ---
-function sealKey(brain) {
-  const secret = process.env.GORK_SEAL_KEY || process.env.GORK_SECRET || "gork-mind-dev-seal";
-  return crypto.scryptSync(secret, "gork-mind-seal", 32);
-}
-function seal(brain, text) {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv("aes-256-gcm", sealKey(brain), iv);
-  const s = Buffer.concat([cipher.update(String(text), "utf8"), cipher.final()]);
-  return { s: s.toString("base64"), iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64") };
-}
-function open(brain, obj) {
-  const decipher = crypto.createDecipheriv("aes-256-gcm", sealKey(brain), Buffer.from(obj.iv, "base64"));
-  decipher.setAuthTag(Buffer.from(obj.tag, "base64"));
-  return Buffer.concat([decipher.update(Buffer.from(obj.s, "base64")), decipher.final()]).toString("utf8");
-}
+// delegates to src/seal.js (shared with the LLM key overlay)
+const seal = sealText;
+const open = openText;
 
 // ---------------------------------------------------------------- state ---
 async function saveState(brain) {
   await brain.store.writeJSON("state.json", brain.state);
+}
+
+// Grace window before a kick starts a turn: lets a burst of texts land so ONE
+// turn answers all of them (fewer provider calls, one reply bubble).
+function coalesceDelay() {
+  return Math.min(Math.max(Number(process.env.GORK_COALESCE_MS) || 1200, 0), 3000);
 }
 
 function jobPreview(reply) {
@@ -130,17 +127,24 @@ export function getConfigView(brain) {
   const overlay = configOverlay(brain);
   const config = {};
   for (const [k, v] of Object.entries(overlay)) {
-    if (k === "GORK_API_KEY" || k.startsWith("GORK_CONNECTOR_")) continue;
-    config[k] = v;
+    const val = isSealed(v) ? (openText(brain, v) ?? "") : v;
+    if (k === "GORK_API_KEY" || k === "GORK_API_KEYS" || k.startsWith("GORK_CONNECTOR_")) continue;
+    config[k] = val;
   }
   for (const k of CONFIG_KEYS) {
-    if (!(k in config) && process.env[k] && k !== "GORK_API_KEY") config[k] = process.env[k];
+    if (!(k in config) && process.env[k] && k !== "GORK_API_KEY" && k !== "GORK_API_KEYS") config[k] = process.env[k];
   }
   const connectors = {};
   for (const [k, v] of Object.entries({ ...envConnectors(), ...overlay })) {
-    if (k.startsWith("GORK_CONNECTOR_") && v) connectors[k.replace("GORK_CONNECTOR_", "").toLowerCase()] = "connected";
+    const val = isSealed(v) ? (openText(brain, v) ?? "") : v;
+    if (k.startsWith("GORK_CONNECTOR_") && val) connectors[k.replace("GORK_CONNECTOR_", "").toLowerCase()] = "connected";
   }
-  return { config, connectors, apiKeyConfigured: llmConfigured(brain) };
+  return {
+    config,
+    connectors,
+    apiKeyConfigured: llmConfigured(brain),
+    apiKeysConfigured: getConfig(brain).keys.length, // count only — values never returned
+  };
 }
 
 function envConnectors() {
@@ -155,13 +159,13 @@ export async function postConfig(brain, body) {
   for (const [k, v] of Object.entries(body?.config || {})) {
     if (!CONFIG_KEYS.includes(k)) continue;
     if (String(v).trim() === "") continue;
-    overlay[k] = String(v);
+    overlay[k] = SECRET_CONFIG_KEYS.has(k) ? sealText(brain, String(v)) : String(v);
     saved.push(k);
   }
   for (const [id, token] of Object.entries(body?.connectors || {})) {
     if (!String(token).trim()) continue;
     const key = `GORK_CONNECTOR_${String(id).toUpperCase()}`;
-    overlay[key] = String(token);
+    overlay[key] = sealText(brain, String(token));
     saved.push(key);
   }
   await saveState(brain);
@@ -312,10 +316,13 @@ export async function getJob(brain, id, seen) {
   }
   // poll-kick: on serverless there is no worker loop, so the phone's own poll
   // drives processing. First poll flips queued -> running (single-writer),
-  // later polls just read the result.
-  if (job.status === "queued") {
+  // later polls just read the result. If another turn of this conversation is
+  // in flight, DON'T start a second one — the live turn absorbs this message.
+  const convRunning = (brain.state.meta.jobs || []).some((j) => j.conversation_id === job.conversation_id && j.status === "running" && j.id !== job.id);
+  if (job.status === "queued" && !convRunning) {
     job.status = "running";
     await saveState(brain);
+    await new Promise((r) => setTimeout(r, coalesceDelay()));
     const { processOneJob } = await import("./proactive.js");
     await processOneJob(brain, job);
     await saveState(brain);
@@ -325,10 +332,14 @@ export async function getJob(brain, id, seen) {
 
 export async function conversationMessages(brain, convId) {
   const jobs = (brain.state.meta.jobs || []).filter((j) => j.conversation_id === convId).sort((a, b) => a.created_at - b.created_at);
-  // kick any queued jobs of this thread so the thread view is always current
+  // kick any queued jobs of this thread so the thread view is always current —
+  // unless a turn of this conversation is already in flight (it will absorb them)
+  const convRunning = jobs.some((j) => j.status === "running");
   const { processOneJob } = await import("./proactive.js");
   for (const job of jobs.filter((j) => j.status === "queued")) {
+    if (convRunning) break;
     job.status = "running";
+    await new Promise((r) => setTimeout(r, coalesceDelay()));
     await processOneJob(brain, job);
   }
   if (jobs.some((j) => j.status === "running" && j.finished_at)) await saveState(brain);
@@ -466,6 +477,149 @@ export async function apiBrain(brain) {
     config: getConfigView(brain),
     provider: { model: cfg.model, baseUrl: cfg.baseUrl, proactiveMinutes: cfg.proactiveMinutes, quietHours: cfg.quietHours, remote: cfg.remoteUrl || null },
   };
+}
+
+// ------------------------------------------- secret handoff (never read) ---
+// The user hands the agent a secret (password / OTP / link) that the agent can
+// USE but structurally cannot READ: sealed with AES-256-GCM at rest, TTL'd,
+// one-time-consume by default, never returned by any endpoint, never logged,
+// never journalled (only a valueless marker event), never in model context.
+const HANDOFF_LABEL_RE = /^[A-Za-z0-9._-]{1,64}$/;
+
+export async function saveHandoffSecret(brain, body) {
+  const label = String(body?.label ?? "").trim();
+  const value = String(body?.value ?? "");
+  if (!HANDOFF_LABEL_RE.test(label)) throw new HttpError(400, "label must match [A-Za-z0-9._-]{1,64}");
+  if (!value.trim()) throw new HttpError(400, "value is required");
+  const ttl = Math.min(Math.max(Number(body?.ttlSeconds ?? body?.ttl) || 300, 10), 3600);
+  const oneTime = body?.oneTime === undefined ? true : Boolean(body.oneTime);
+  const handoff = brain.state.meta.handoff || (brain.state.meta.handoff = {});
+  handoff[label] = { sealed: sealText(brain, value), expiresAt: Date.now() + ttl * 1000, oneTime, createdAt: Date.now() };
+  await saveState(brain);
+  await record(brain, {
+    kind: "handoff",
+    actor: "user",
+    text: `secret "${label}" handed to me — sealed, expires in ${ttl}s, one-time: ${oneTime}. I cannot read it, only use it.`,
+    tags: ["handoff"],
+  });
+  // when a daemon box is wired, also seal the value into THAT vault so the
+  // box's fill_secret can use it (authenticated channel, value sealed at rest,
+  // never echoed back by either host)
+  let pushedToBox = false;
+  const cfg = getConfig(brain);
+  if (cfg.remoteUrl && body?.pushToBox !== false) {
+    try {
+      const r = await proxy(brain, "/v1/vault/entries", { label, value });
+      pushedToBox = Boolean(r && r.status === 201);
+    } catch {
+      pushedToBox = false;
+    }
+  }
+  return { stored: true, label, expiresAt: handoff[label].expiresAt, oneTime, pushedToBox };
+}
+
+export function listHandoff(brain) {
+  const handoff = brain.state.meta.handoff || {};
+  const now = Date.now();
+  const entries = [];
+  for (const [label, h] of Object.entries(handoff)) {
+    if (h.expiresAt < now) {
+      delete handoff[label];
+      continue;
+    }
+    entries.push({ label, expiresAt: h.expiresAt, oneTime: h.oneTime });
+  }
+  return { entries, count: entries.length };
+}
+
+export async function deleteHandoff(brain, label) {
+  const handoff = brain.state.meta.handoff || {};
+  if (handoff[label]) {
+    delete handoff[label];
+    await saveState(brain);
+    return { removed: true };
+  }
+  return { removed: false };
+}
+
+// INTERNAL ONLY — the plaintext crosses to a use-site (browser injection),
+// never to a model context, a response, or a log. One-time secrets self-delete.
+export async function consumeHandoffSecret(brain, label) {
+  const handoff = brain.state.meta.handoff || {};
+  const h = handoff[label];
+  if (!h) return null;
+  if (h.expiresAt < Date.now()) {
+    delete handoff[label];
+    await saveState(brain);
+    return null;
+  }
+  const value = openText(brain, h.sealed);
+  if (h.oneTime) delete handoff[label];
+  await saveState(brain);
+  return value;
+}
+
+// ------------------------------------------ browser control / takeover ---
+// The user can pause, stop, or take over the browser at ANY moment; agent-driven
+// browser ops then yield (honest error) while the user drives the same session
+// through the app. Phone-originated ops always pass through.
+export async function browserControl(brain, body) {
+  const action = String(body?.action ?? body?.command ?? "").toLowerCase();
+  if (!["pause", "resume", "stop", "takeover"].includes(action)) {
+    throw new HttpError(400, "action must be pause|resume|stop|takeover");
+  }
+  const mode = action === "resume" || action === "stop" ? "free" : action;
+  const control = { mode, since: Date.now(), session: String(body?.session || "default") };
+  brain.state.meta.browserControl = control;
+  await saveState(brain);
+  await record(brain, { kind: "browser_control", actor: "user", text: `${action} — I step back and the user drives (mode: ${mode})`, tags: ["phone"] });
+  if (action === "stop") {
+    const r = await proxy(brain, "/v1/browser/op", { session: control.session, action: "close" });
+    return { status: 200, body: { control, closed: r ? r.status === 200 : false } };
+  }
+  return { status: 200, body: { control } };
+}
+
+export async function browserState(brain) {
+  const status = await browserStatus(brain);
+  const control = brain.state.meta.browserControl || { mode: "free", since: null, session: null };
+  return { status: 200, body: { ...status.body, control } };
+}
+
+// ------------------------------------------------- presence ("he's there") ---
+export async function agentPresence(brain) {
+  const jobs = brain.state.meta.jobs || [];
+  const cfg = getConfig(brain);
+  const stats = await brainStats(brain);
+  const mem = journalSummary(brain);
+  return {
+    awake: true,
+    standby: Boolean(brain.state.meta.standby),
+    backend: brain.backend,
+    persistent: brain.backend !== "mem",
+    provider: { configured: llmConfigured(brain), model: cfg.model, keys: cfg.keys.length },
+    browserControl: brain.state.meta.browserControl || { mode: "free", since: null, session: null },
+    jobs: {
+      queued: jobs.filter((j) => j.status === "queued").length,
+      running: jobs.filter((j) => j.status === "running").length,
+    },
+    spawns: { pending: stats.pendingSpawns, running: stats.runningSpawns },
+    memory: { totalEvents: mem.totalEvents, coreFacts: mem.coreFacts, openGoals: mem.openGoals },
+    lastEvent: stats.lastEvent,
+    time: new Date().toISOString(),
+  };
+}
+
+export async function setStandby(brain, body) {
+  brain.state.meta.standby = Boolean(body?.on);
+  await saveState(brain);
+  await record(brain, {
+    kind: "standby",
+    actor: "user",
+    text: brain.state.meta.standby ? "standby ON — I stay quiet and yield while you drive" : "standby OFF — back to living",
+    tags: ["control"],
+  });
+  return { standby: brain.state.meta.standby };
 }
 
 export { saveState };

@@ -7,7 +7,7 @@
 //   4. proactive review — decide whether to speak up like a person would
 
 import { chat, getConfig, notify, llmConfigured } from "./llm.js";
-import { runAgentTurn, processSpawns, enqueueSpawn } from "./agent.js";
+import { runAgentTurn, processSpawns, enqueueSpawn, COALESCED_ACK } from "./agent.js";
 import { record, remember } from "./memory.js";
 
 function isQuietHours(cfg, now = new Date()) {
@@ -28,9 +28,41 @@ function isDue(task, nowMs = Date.now()) {
 // ------------------------------------------------------------- chat jobs ---
 // One job, end to end. Exported so poll-driven handlers (serverless) can kick
 // a queued job inline the moment the phone asks for it.
+//
+// COALESCING (fewer provider calls, human-like single replies): when several
+// messages land in one conversation, only the LAST one gets a generation turn —
+// the earlier ones are absorbed into that same turn (visible to the model) and
+// marked done without their own reply. One burst of texts -> one provider call
+// -> one bubble, exactly like a person answering a stack of messages at once.
 export async function processOneJob(brain, job) {
   try {
-    const turn = await runAgentTurn(brain, { text: job.text, mode: "chat", source: `conv:${job.conversation_id}`, skipUserJournal: true });
+    // absorb the WHOLE burst of this conversation, whichever end we anchored on
+    // (the phone polls its newest message first, so the anchor may be the LAST
+    // message — earlier ones are folded in chronologically around it)
+    const others = (brain.state.meta.jobs || [])
+      .filter((j) => j.conversation_id === job.conversation_id && j.status === "queued" && j.id !== job.id)
+      .sort((a, b) => a.created_at - b.created_at)
+      .slice(0, 10);
+    const transcript = [{ created_at: job.created_at, text: job.text, self: true }]
+      .concat(others.map((o) => ({ created_at: o.created_at, text: o.text, self: false })))
+      .sort((a, b) => a.created_at - b.created_at);
+    for (const other of others) {
+      other.status = "done";
+      other.absorbedBy = job.id;
+      other.reply = COALESCED_ACK; // phone pollers unstick; the real answer is the one bubble below
+    }
+    const text =
+      transcript.length > 1
+        ? transcript.map((p) => (p.self ? p.text : `[they also sent this while you were typing]\n${p.text}`)).join("\n\n")
+        : job.text;
+    const turn = await runAgentTurn(brain, {
+      text,
+      mode: "chat",
+      source: `conv:${job.conversation_id}`,
+      skipUserJournal: true,
+      conversationId: job.conversation_id,
+      jobId: job.id,
+    });
     job.status = "done";
     job.reply = turn.reply;
     job.finished_at = Date.now();
@@ -57,7 +89,13 @@ export async function processOneJob(brain, job) {
 
 export async function processQueuedJobs(brain, maxN = 3) {
   const results = [];
-  for (const job of (brain.state.meta.jobs || []).filter((j) => j.status === "queued").slice(0, maxN)) {
+  const jobs = brain.state.meta.jobs || [];
+  // a conversation with a turn IN FLIGHT owns its new messages — the live turn
+  // absorbs them between rounds; starting a second turn here would race it
+  const runningConvs = new Set(jobs.filter((j) => j.status === "running").map((j) => j.conversation_id));
+  for (const job of jobs.filter((j) => j.status === "queued").slice(0, maxN)) {
+    if (job.status !== "queued") continue; // absorbed into an earlier turn while we walked the list
+    if (runningConvs.has(job.conversation_id)) continue;
     job.status = "running";
     results.push(await processOneJob(brain, job));
   }
@@ -92,6 +130,7 @@ export async function proactiveReview(brain) {
   const meta = brain.state.meta;
   const now = Date.now();
   const last = meta.lastProactive || 0;
+  if (meta.standby) return { spoke: false, reason: "standby — user is driving" };
   if (now - last < cfg.proactiveMinutes * 60000) return { spoke: false, reason: "too soon" };
   if (isQuietHours(cfg)) return { spoke: false, reason: "quiet hours" };
   if (!llmConfigured(brain)) return { spoke: false, reason: "no provider" };

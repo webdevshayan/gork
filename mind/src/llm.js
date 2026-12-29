@@ -1,17 +1,37 @@
-// gork-mind LLM client — daemon-identical OpenAI-compatible semantics.
-// POST <GORK_BASE_URL>/chat/completions with {model, max_tokens:1024,
-// messages, tools?}; 60s timeout; on a 4xx complaining about tools, retry
-// once without tools (text-only providers). Overlay beats env, like the
-// daemon's configOverlay.
+// gork-mind LLM client — daemon-identical OpenAI-compatible semantics,
+// plus a key pool with automatic rotation: GORK_API_KEY + GORK_API_KEYS
+// (comma-separated). On 429/401/402/403/5xx the next key is tried
+// (persisted round-robin in state), so one rate-limited key never stalls
+// the brain. Overlay beats env, like the daemon's configOverlay.
 
 const TIMEOUT_MS = 60000;
 const MAX_TOKENS = 1024;
+const ROTATE_ON = new Set([429, 401, 402, 403]);
+
+import { isSealed, openText } from "./seal.js";
+
+function unseal(brain, v) {
+  if (v == null) return "";
+  if (isSealed(v)) return openText(brain, v) ?? "";
+  return typeof v === "string" ? v : "";
+}
 
 export function getConfig(brain) {
   const overlay = brain.state.meta.configOverlay || {};
-  const pick = (key, dflt) => overlay[key] ?? process.env[key] ?? dflt;
+  const pick = (key, dflt) => {
+    const v = key in overlay ? unseal(brain, overlay[key]) : (process.env[key] ?? dflt);
+    return v == null ? dflt : v;
+  };
+  const keys = [
+    ...new Set(
+      [pick("GORK_API_KEY", ""), ...String(pick("GORK_API_KEYS", "")).split(",")]
+        .map((k) => String(k).trim())
+        .filter(Boolean)
+    ),
+  ];
   return {
-    apiKey: pick("GORK_API_KEY", ""),
+    keys,
+    apiKey: keys[0] || "",
     baseUrl: pick("GORK_BASE_URL", "https://api.openai.com/v1").replace(/\/+$/, ""),
     model: pick("GORK_MODEL", "gpt-4o-mini"),
     ntfyTopic: pick("NTFY_TOPIC", ""),
@@ -29,7 +49,7 @@ export function llmConfigured(brain) {
   return Boolean(c.apiKey && c.baseUrl && c.model);
 }
 
-async function rawChat(cfg, body, timeoutMs = TIMEOUT_MS) {
+async function rawChat(cfg, body, key, timeoutMs = TIMEOUT_MS) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -37,7 +57,7 @@ async function rawChat(cfg, body, timeoutMs = TIMEOUT_MS) {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        authorization: `Bearer ${cfg.apiKey}`,
+        authorization: `Bearer ${key}`,
       },
       body: JSON.stringify(body),
       signal: ctrl.signal,
@@ -57,6 +77,7 @@ async function rawChat(cfg, body, timeoutMs = TIMEOUT_MS) {
 
 // chat(messages, tools?) -> assistant message object
 // { content?, tool_calls?: [{id, type:'function', function:{name, arguments(string)}}] }
+// Rotates through the key pool on retryable failures, persisting the index.
 export async function chat(brain, messages, tools) {
   const cfg = getConfig(brain);
   if (!llmConfigured(brain)) {
@@ -64,17 +85,36 @@ export async function chat(brain, messages, tools) {
   }
   const body = { model: cfg.model, max_tokens: MAX_TOKENS, messages };
   if (Array.isArray(tools) && tools.length) body.tools = tools;
-  try {
-    return await rawChat(cfg, body);
-  } catch (e) {
-    // text-only provider fallback — daemon does the same one-shot retry
-    if (body.tools && e.status && e.status >= 400 && e.status < 500 &&
-        /tool|function|unsupported|unknown/i.test(e.body || "")) {
-      delete body.tools;
-      return await rawChat(cfg, body);
+
+  const n = cfg.keys.length;
+  let idx = ((brain.state.meta.llmKeyIdx | 0) % n + n) % n;
+  let lastErr = null;
+
+  for (let attempt = 0; attempt < n; attempt++) {
+    const key = cfg.keys[(idx + attempt) % n];
+    try {
+      const out = await rawChat(cfg, body, key);
+      brain.state.meta.llmKeyIdx = (idx + attempt) % n; // stick with the working key
+      return out;
+    } catch (e) {
+      lastErr = e;
+      const retryable = ROTATE_ON.has(e.status) || (e.status >= 500 && e.status < 600);
+      if (!retryable) {
+        // 4xx that complains about tools → one retry WITHOUT tools (same key),
+        // daemon parity for text-only providers
+        if (body.tools && e.status && e.status >= 400 && e.status < 500 &&
+            /tool|function|unsupported|unknown/i.test(e.body || "")) {
+          delete body.tools;
+          const out = await rawChat(cfg, body, key);
+          brain.state.meta.llmKeyIdx = (idx + attempt) % n;
+          return out;
+        }
+        throw e; // 400/404 provider-level problem — rotating keys won't help
+      }
+      // rotate to the next key
     }
-    throw e;
   }
+  throw lastErr ?? new Error("all provider keys failed");
 }
 
 // ntfy push — POST https://ntfy.sh/<topic>, title header, raw text body

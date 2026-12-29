@@ -11,6 +11,10 @@ const MAX_ROUNDS = 8;
 const CLIP = 8000;
 const clip = (s) => String(s ?? "").slice(0, CLIP) || "ok";
 
+// Reply stamped on messages absorbed into another turn (kept tiny so a burst
+// of texts produces one real answer bubble, not N).
+export const COALESCED_ACK = "☝️ got all of it — answering below";
+
 // ------------------------------------------------------------------ tools ---
 async function browse(url) {
   if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
@@ -136,8 +140,27 @@ function toolSchemas() {
 
 // -------------------------------------------------------------- the loop ---
 // mode: 'chat' | 'task' | 'proactive' | 'spawn'
-export async function runAgentTurn(brain, { text, mode = "chat", journalKind = mode, source = "unknown", maxRounds = MAX_ROUNDS, skipUserJournal = false }) {
+export async function runAgentTurn(brain, { text, mode = "chat", journalKind = mode, source = "unknown", maxRounds = MAX_ROUNDS, skipUserJournal = false, conversationId = null, jobId = null }) {
   const cfg = getConfig(brain);
+  const turnStart = Date.now();
+
+  // Mid-turn awareness: any message the user sends WHILE this turn is running
+  // gets absorbed between tool rounds and shown to the model, so the reply
+  // being formed can change course — like a human who sees you typing.
+  const absorbInterjections = () => {
+    if (!conversationId) return [];
+    const got = [];
+    for (const other of (brain.state.meta.jobs || [])
+      .filter((j) => j.conversation_id === conversationId && j.status === "queued" && j.created_at >= turnStart && j.id !== jobId)
+      .sort((a, b) => a.created_at - b.created_at)
+      .slice(0, 10)) {
+      other.status = "done";
+      other.absorbedBy = jobId || "in-flight";
+      other.reply = COALESCED_ACK;
+      got.push(other.text);
+    }
+    return got;
+  };
 
   // 1. journalling FIRST — nothing happens before the subconscious is written
   const userEvent = skipUserJournal
@@ -187,10 +210,25 @@ export async function runAgentTurn(brain, { text, mode = "chat", journalKind = m
   let rounds = 0;
 
   for (; rounds < maxRounds; rounds++) {
+    // between rounds: did they send anything while I was thinking? fold it in.
+    for (const t of absorbInterjections()) {
+      messages.push({ role: "user", content: `[they sent this while you were typing] ${t}` });
+      await record(brain, { kind: "interjection", actor: "user", text: t, tags: [source, "mid-turn"] });
+    }
     const assistant = await chat(brain, messages, toolSchemas());
     messages.push(assistant); // raw assistant message, verbatim
     const calls = assistant.tool_calls || [];
     if (!calls.length) {
+      // did they message us DURING this generation? if so, fold it in and
+      // reshape the answer instead of shipping a reply that ignores them
+      const late = absorbInterjections();
+      if (late.length) {
+        for (const t of late) {
+          messages.push({ role: "user", content: `[they sent this while you were typing — fold it into your reply] ${t}` });
+          await record(brain, { kind: "interjection", actor: "user", text: t, tags: [source, "mid-generation"] });
+        }
+        continue; // one more round with the full picture
+      }
       reply = assistant.content ?? "";
       break;
     }
@@ -249,6 +287,14 @@ export async function runTool(brain, name, args, { spawnDepth = 0, source = "too
     case "spawn_self":
       return await enqueueSpawn(brain, { task: args.task, note: args.note, depth: spawnDepth, source });
     case "browser": {
+      // user takeover: agent-driven ops yield while the user drives the session
+      const mode = brain.state.meta.browserControl?.mode;
+      if (mode === "pause" || mode === "takeover") {
+        return JSON.stringify({
+          ok: false,
+          error: `browser is ${mode} — the user is driving right now; they will hand control back when ready`,
+        });
+      }
       const cfg = getConfig(brain);
       const flat = { session: "default", ...args };
       await record(brain, { kind: "browser", actor: "self", text: `${flat.action} ${JSON.stringify(flat).slice(0, 200)}`, tags: [source] });
@@ -295,6 +341,9 @@ export async function enqueueSpawn(brain, { task, note = "", depth = 0, source =
 export async function processSpawns(brain, maxN = 2) {
   const q = brain.state.meta.spawnQueue || [];
   const results = [];
+  if (brain.state.meta.standby) {
+    return results; // user is driving — future-self wake-ups hold their breath
+  }
   for (const s of q.filter((x) => x.status === "pending").slice(0, maxN)) {
     s.status = "running";
     try {
