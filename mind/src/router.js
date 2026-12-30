@@ -1,27 +1,51 @@
 // gork-mind router — one dispatch table shared by the Termux server (server.js)
 // and the Vercel function (api/mind.js). Auth mirrors the daemon exactly:
 // X-Gork-Secret or Authorization: Bearer; /health always open; when GORK_SECRET
-// is unset every route is open (personal box mode).
+// is unset the router fails closed (401) unless GORK_ALLOW_OPEN=1 — the explicit
+// dev opt-in for open (personal box) mode, which logs a one-time warning.
+
+import { createHash, timingSafeEqual } from "node:crypto";
 
 import * as h from "./handlers.js";
 import { tick } from "./proactive.js";
 
 const JSON_LIMIT = 2 * 1024 * 1024;
 
+// Constant-time secret compare: hash both sides to fixed-length SHA-256
+// digests, then timingSafeEqual — safe even when inputs differ in length.
+function secretEqual(a, b) {
+  const da = createHash("sha256").update(String(a)).digest();
+  const db = createHash("sha256").update(String(b)).digest();
+  return timingSafeEqual(da, db);
+}
+
+let openModeWarned = false; // one-time warning while open mode is active
+
 export function checkAuth(brain, headers, url) {
-  const secret = process.env.GORK_SECRET;
-  if (!secret) return true; // open mode — daemon parity
   if (url.pathname === "/health") return true;
+  const secret = process.env.GORK_SECRET;
+  if (!secret) {
+    // Fail closed when no secret is configured. GORK_ALLOW_OPEN=1 is the
+    // explicit dev opt-in that restores open (personal box) mode.
+    if (process.env.GORK_ALLOW_OPEN === "1") {
+      if (!openModeWarned) {
+        openModeWarned = true;
+        console.warn("[gork-mind] GORK_SECRET unset but GORK_ALLOW_OPEN=1 — auth disabled, every route open (dev mode)");
+      }
+      return true;
+    }
+    return false; // 401: no secret configured and open mode not opted in
+  }
   if (url.pathname === "/api/tick") {
     // Vercel cron hits with Authorization: Bearer <CRON_SECRET>
     const cron = process.env.CRON_SECRET;
     const auth = String(headers["authorization"] || "").replace(/^Bearer\s+/i, "").trim();
-    if (cron && auth && auth === cron) return true;
+    if (cron && auth && secretEqual(auth, cron)) return true;
   }
   const x = String(headers["x-gork-secret"] || "").trim();
-  if (x && x === secret) return true;
+  if (x && secretEqual(x, secret)) return true;
   const bearer = String(headers["authorization"] || "").replace(/^Bearer\s+/i, "").trim();
-  if (bearer && bearer === secret) return true;
+  if (bearer && secretEqual(bearer, secret)) return true;
   return false;
 }
 

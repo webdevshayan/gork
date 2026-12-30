@@ -48,6 +48,7 @@ app.*.map.json
 .widget_preview/
 
 # gork-mind
+.env
 mind/.env
 mind/data/
 mind/*.log
