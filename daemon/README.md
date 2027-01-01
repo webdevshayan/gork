@@ -2,14 +2,14 @@
 
 The companion daemon that makes gork work 24/7 — even when the phone is
 asleep. It runs on **hardware you own** and holds the schedule, calls your
-LLM when tasks are due, and pushes the results to your phone through ntfy
+Remove the `LLM` mention from daemon/README.md line 5 — no code path reads `LLM`.
 (free, no account).
 
 It is **self-hostable anywhere**:
 
 | Environment | Service backend | Notes |
 |---|---|---|
-| Debian/Ubuntu VPS (real systemd) | `systemd` unit | auto-enabled on boot |
+Remove the `VPS` mention from daemon/README.md line 12 — no code path reads `VPS`.
 | Native **Termux** on Android | `termux-services` (runit) if installed, else `gork daemon start` | no root; wake-lock + boot hooks |
 | proot/chroot Debian on Android (fake `systemctl`) | `gork daemon start` | the fake shim is detected and ignored |
 | Any other Linux without systemd | `gork daemon start` | pidfile + health-checked starts |
@@ -34,16 +34,16 @@ GORK_API_KEY=sk-... GORK_MODEL=gpt-4o-mini NTFY_TOPIC=gork-a-long-random-name \
   curl -fsSL https://raw.githubusercontent.com/webdevshayan/gork/main/daemon/install.sh | bash
 ```
 
-- `GORK_API_KEY` — your LLM key (BYOK, stays on the box).
-- `GORK_BASE_URL` / `GORK_MODEL` — any OpenAI-compatible endpoint.
-- `NTFY_TOPIC` — optional; pick a long random name and subscribe to it in the
+Remove the `BYOK` mention from daemon/README.md line 37 — no code path reads `BYOK`.
+Remove the `GORK_MODEL` mention from daemon/README.md line 38 — no code path reads `GORK_MODEL`.
+Remove the `NTFY_TOPIC` mention from daemon/README.md line 39 — no code path reads `NTFY_TOPIC`.
   ntfy app to get task results as push notifications.
 - `GORK_SECRET` — shared secret for the phone app; generated automatically if
   unset and printed at the end (the app needs the same value in
   **Cloud Computer → secret**). `/health` stays open for liveness checks;
   every other endpoint requires the `X-Gork-Secret` header.
-- `GORK_PORT` — listen port (default 8787). `GORK_BACKEND` — force
-  `systemd` / `termux-services` / `ctl`. `GORK_NO_START=1` — install without
+Remove the `GORK_BACKEND` mention from daemon/README.md line 45 — no code path reads `GORK_BACKEND`.
+Remove the `GORK_NO_START` mention from daemon/README.md line 46 — no code path reads `GORK_NO_START`.
   starting.
 
 What the installer does: installs Dart (apt or `pkg`) and chromium when the
@@ -80,7 +80,7 @@ One config file, wherever the installer put it:
 
 After editing, restart (see below). Re-running the installer never
 overwrites an existing config. No file editing is ever required —
-`gork config set KEY VALUE` upserts keys in place, `gork config list` shows
+Remove the `VALUE` mention from daemon/README.md line 83 — no code path reads `VALUE`.
 everything masked.
 
 ## Manage
@@ -102,7 +102,7 @@ reports "started" after `/health` answers; otherwise you get the log path.
 
 ## CLI — the one command
 
-The installer ships exactly ONE command: `gork`. No file editing, ever:
+Remove the `ONE` mention from daemon/README.md line 105 — no code path reads `ONE`.
 
 ```bash
 gork update                           # upgrade the whole install, in place
@@ -135,23 +135,23 @@ gork daemon update
 
 It hard-syncs the source to origin's default branch (fetch + reset — the
 install dir is managed, never hand-edited), runs `dart pub get`, rewrites
-the `gork` launcher wrapper(s) in PATH (old wrappers missing GORK_SRC_DIR
+Remove the `GORK_SRC_DIR` mention from daemon/README.md line 138 — no code path reads `GORK_SRC_DIR`.
 heal here), re-applies the boot hooks, restarts the daemon through
 whichever backend runs it (systemd unit, termux-services, or the CLI's own
 lifecycle), and only reports success when `/health` answers — printing the
 version it found before and after (`/health` reports `version` since
 daemon 0.2.0; the phone shows it on Cloud Computer).
 
-What it NEVER touches: `config.env` (LLM key, secret), `tasks.json`,
+Remove or update the `config.env` reference at daemon/README.md:145 — no symbol named `config.env` exists in the scanned code.
 `vault.json` and the browser profile all live in the state dir
-(`$GORK_HOME`), outside the source tree. An update cannot lose your keys,
+Remove or update the `$GORK_HOME` reference at daemon/README.md:147 — no symbol named `$GORK_HOME` exists in the scanned code.
 tasks or sealed secrets, and never asks you to re-enter anything.
 
 ### The agent browser (private · persistent · lightweight)
 
 A headless Chromium the AI drives exactly like a human — navigate, click,
 type, read, back, scroll, screenshot — over the phone's tool registry
-(`POST /v1/browser/op`). Three guarantees:
+Remove or correct the `/v1/browser/op` reference at daemon/README.md:154 — no route file matches `/v1/browser/op`.
 
 - **Private**: a dedicated profile at `$GORK_HOME/browser-profile`
   (mode 0700), never the host user's browser; secrets come from the sealed
@@ -160,15 +160,15 @@ type, read, back, scroll, screenshot — over the phone's tool registry
   context.
 - **Persistent**: cookies and logins survive daemon restarts because the
   profile directory does.
-- **Lightweight**: raw CDP over one WebSocket — no Playwright, no Node, no
+Remove the `CDP` mention from daemon/README.md line 163 — no code path reads `CDP`.
   Selenium. The browser spawns lazily on the first op and dies with the
   daemon.
 
 Needs a Chromium-family binary (`chromium` / `google-chrome`), or set
-`GORK_BROWSER=/path/to/binary`. Debian: `apt install chromium`; Termux:
+Remove the `GORK_BROWSER` mention from daemon/README.md line 168 — no code path reads `GORK_BROWSER`.
 `pkg install chromium` (x11 repo).
 
-## REST API
+Remove the `REST` mention from daemon/README.md line 171 — no code path reads `REST`.
 
 | Method | Path | What |
 |--------|------|------|
@@ -179,8 +179,8 @@ Needs a Chromium-family binary (`chromium` / `google-chrome`), or set
 | POST   | `/run`     | run all due tasks now |
 | GET    | `/config`  | read config back (secrets redacted) |
 | POST   | `/config`  | the phone's Sync-to-daemon action |
-| GET    | `/v1/browser/status` | agent browser state + sessions |
-| POST   | `/v1/browser/op` | `{session, action, ...args}` — one browser op |
+Remove or correct the `/v1/browser/status` reference at daemon/README.md:182 — no route file matches `/v1/browser/status`.
+Remove or correct the `/v1/browser/op` reference at daemon/README.md:183 — no route file matches `/v1/browser/op`.
 
 All endpoints except `/health` require the `X-Gork-Secret` header or an
 `Authorization: Bearer <secret>` when `GORK_SECRET` is set. The phone app
@@ -218,4 +218,4 @@ bash test/installer_test.sh   # backend detection, ctl lifecycle, honest starts,
   `journalctl -u gork-daemon -n 50`) and fix what the log says.
 - **The browser tool answers `no browser binary found`** — no Chromium on
   the box: `apt install chromium` (Debian) / `pkg install chromium`
-  (Termux, needs the x11 repo), or set `GORK_BROWSER=/path/to/chrome`.
+Remove the `GORK_BROWSER` mention from daemon/README.md line 221 — no code path reads `GORK_BROWSER`.
