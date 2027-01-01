@@ -79,7 +79,14 @@ Response _json(Map<String, dynamic> data, [int status = 200]) => Response(
 /// carry the same value in the X-Gork-Secret header.
 Middleware requireSecret(String? secret) {
   return (inner) => (Request request) async {
-        if (secret == null || secret.isEmpty) return inner(request);
+        if (secret == null || secret.isEmpty) {
+          // Fail closed: an unconfigured secret must not silently disable auth.
+          // Liveness stays open so installers and uptime checks can still probe.
+          if (request.url.path == 'health') return inner(request);
+          return Response(403,
+              body: jsonEncode({'error': 'GORK_SECRET is not configured'}),
+              headers: {'content-type': 'application/json'});
+        }
         // Liveness stays open: installers, uptime monitors and `curl` checks
         // must be able to verify the daemon without holding the secret.
         if (request.url.path == 'health') return inner(request);
@@ -1079,7 +1086,17 @@ Future<void> main(List<String> args) async {
     }
   });
 
-  final server = await shelf_io.serve(handler, InternetAddress.anyIPv4, port);
+  // Loopback by default; a public bind is only allowed with a secret set.
+  final bindHost = Platform.environment['GORK_HOST'] ?? '127.0.0.1';
+  final bindPublic = bindHost == '0.0.0.0' || bindHost == '::' || bindHost == 'any';
+  if (bindPublic && (secret == null || secret.isEmpty)) {
+    stderr.writeln(
+        'gork daemon: refusing to bind $bindHost without GORK_SECRET set. '
+        'Set GORK_SECRET, or leave GORK_HOST unset for loopback-only.');
+    exit(2);
+  }
+  final bindAddress = bindPublic ? InternetAddress.anyIPv4 : InternetAddress(bindHost);
+  final server = await shelf_io.serve(handler, bindAddress, port);
   stdout.writeln(
       'gork daemon listening on http://${server.address.host}:${server.port}');
   stdout.writeln(
