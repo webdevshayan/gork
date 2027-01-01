@@ -13,7 +13,8 @@ Stdlib only except the optional `cryptography` package for Fernet sealing
 (falls back to an HMAC-SHA256 keystream seal when it is missing).
 
 Env:
-  GORK_VPS_TOKEN      bearer token required on /v1/* (default: dev-token)
+  GORK_VPS_TOKEN      bearer token required on /v1/* (no default: the
+                      server refuses requests when it is unset)
   GORK_DB             sqlite path (default: gork.sqlite3 next to this file)
   GORK_PROVIDER_URL   OpenAI-compatible base URL (default: none → jobs fail
                       honestly with 'provider not configured')
@@ -36,7 +37,10 @@ from urllib.parse import urlparse
 
 DB_PATH = os.environ.get("GORK_DB",
                          os.path.join(os.path.dirname(__file__), "gork.sqlite3"))
-VPS_TOKEN = os.environ.get("GORK_VPS_TOKEN", "dev-token")
+VPS_TOKEN = os.environ.get("GORK_VPS_TOKEN", "")
+if not VPS_TOKEN:
+    # Fail closed: no default token is shipped.
+    print("gork server: GORK_VPS_TOKEN must be set (no default token)", file=sys.stderr)
 PROVIDER_URL = os.environ.get("GORK_PROVIDER_URL", "")
 PROVIDER_KEY = os.environ.get("GORK_PROVIDER_KEY", "")
 PROVIDER_MODEL = os.environ.get("GORK_PROVIDER_MODEL", "gpt-4o-mini")
@@ -643,7 +647,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _authed(self):
         head = self.headers.get("Authorization", "")
-        return hmac.compare_digest("Bearer " + VPS_TOKEN, head)
+        return bool(VPS_TOKEN) and hmac.compare_digest("Bearer " + VPS_TOKEN, head)
 
     def _json(self, code, obj):
         body = json.dumps(redact(obj)).encode()
