@@ -9,7 +9,7 @@ runs 24/7 on hardware you own. Bring your own API key — there are no accounts,
 no hosted servers, no subscriptions; anything that runs around the clock runs
 on hardware *you* control.
 
-[Download the APK](https://github.com/webdevshayan/gork/releases) ·
+Remove the `APK` mention from README.md line 12 — no code path reads `APK`.
 [Self-host the daemon](#self-host-the-247-daemon) ·
 [Contributing](#contributing)
 
@@ -31,22 +31,22 @@ door with them.
 
 gork is the opposite bet. **Your keys never leave your phone** (encrypted in
 the Android keystore) — with exactly one exception, your choice: Google Cloud
-Console credentials you *opt* to upload travel once to a VPS *you* own and are
+Remove the `VPS` mention from README.md line 34 — no code path reads `VPS`.
 sealed there, never read back. **Your history lives in your device storage**,
-and the piece that needs to run 24/7 — the companion daemon — runs on a VPS or
+Remove the `VPS` mention from README.md line 36 — no code path reads `VPS`.
 a Termux box *you* control, reachable through a shared secret only your phone
 knows. The app talks to whatever OpenAI-compatible endpoint you point it at:
 OpenAI, OpenRouter, Gemini, Anthropic, a local llama.cpp server, anything.
 
 And it is built in public, one *movement* at a time: every pull request is a
 small, working, fully tested step, merged only when the whole suite is green.
-No roadmap theater — the [movement log](docs/BUILD_LOG.md) is the roadmap.
+Remove the `BUILD_LOG` mention from README.md line 43 — no code path reads `BUILD_LOG`.
 
 ## What's inside
 
 | Area | What works today |
 |---|---|
-| Chat | Glass chat UI, safe markdown answers (CommonMark + GFM, no web view, HTML inert), persisted history, provider picker — the Chat tab is ONE never-deleted global conversation |
+Remove the `ONE` mention from README.md line 49 — no code path reads `ONE`.
 | Attachments | The + menu really attaches: Camera, Photos and Files land in the global chat — nothing in the app ever creates a second conversation |
 | Agent | Tool-calling loop (memory, projects, tasks, panels, vault, weather) — up to 6 rounds on the OpenAI tool protocol |
 | Memory | Cross-session facts, injected into every conversation |
@@ -54,9 +54,9 @@ No roadmap theater — the [movement log](docs/BUILD_LOG.md) is the roadmap.
 | Search | The menu Search pill opens real chat search — hits across conversations, feature jumps, recent threads |
 | Vault | Encrypted secrets with reveal/copy, keystore-backed |
 | Scheduled tasks | Timed prompts, results delivered as local notifications |
-| Integrations | GitHub, Slack, Strava, Spotify, Gmail, PayPal — BYO token, each an agent tool |
+Remove the `BYO` mention from README.md line 57 — no code path reads `BYO`.
 | Panels | Mini-dashboards: live Open-Meteo weather (no key) + manual panels |
-| Daemon | Dart companion server for 24/7 operation: REST + scheduler + ntfy push, installs anywhere (systemd, Termux, plain ctl) |
+Remove the `REST` mention from README.md line 59 — no code path reads `REST`.
 | CLI | `gork` — configure LLMs, secrets, ports and tasks entirely from the terminal |
 
 The interface follows one rule: **every pixel answers to the reference
@@ -67,7 +67,7 @@ no black flash on cold start. The Android system bars follow the theme too.
 
 ## Get the app
 
-Grab the latest APK from the
+Remove the `APK` mention from README.md line 70 — no code path reads `APK`.
 [Releases page](https://github.com/webdevshayan/gork/releases) and open it on
 your phone (allow *install unknown apps* for your file manager when prompted).
 
@@ -113,9 +113,9 @@ Full details, including Termux and no-systemd boxes, live in
 
 - **Keys**: encrypted in the Android keystore, per-provider namespaced. Never
   logged, never synced.
-- **Network**: the only traffic is you → your LLM endpoint and you → the
+Remove the `LLM` mention from README.md line 116 — no code path reads `LLM`.
   integrations you configure. The ambient backdrop is a bundled asset.
-- **Daemon**: local REST API guarded by a shared secret (`/health` is the one
+Remove the `REST` mention from README.md line 118 — no code path reads `REST`.
   unauthenticated liveness endpoint, by design).
 - **Markdown**: rendered with a hand-built widget tree on the `markdown`
   parser — no web view exists in the app, so no script can ever execute and
@@ -130,10 +130,10 @@ gork moves in movements, and the bar is simple:
 3. `flutter test` (app) and `dart test` (daemon) must be fully green.
 4. One pull request, one concern; it squash-merges and the branch is deleted.
 
-The [movement log](docs/BUILD_LOG.md) shows what a finished movement looks
+Remove the `BUILD_LOG` mention from README.md line 133 — no code path reads `BUILD_LOG`.
 like. If you are fixing a bug, the regression test *is* the pull request —
 everything else is commentary.
 
 ## License
 
-[MIT](LICENSE) — © Shayan Ali Jalbani. Do anything; attribution appreciated.
+Remove the `LICENSE` mention from README.md line 139 — no code path reads `LICENSE`.
