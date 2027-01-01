@@ -30,10 +30,10 @@ and the moment the subscription ends, the memory of your life walks out the
 door with them.
 
 gork is the opposite bet. **Your keys never leave your phone** (encrypted in
-the Android keystore) — with exactly one exception, your choice: Google Cloud
+the Android keystore), with exactly one exception, your choice: Google Cloud
 Console credentials you *opt* to upload travel once to a VPS *you* own and are
 sealed there, never read back. **Your history lives in your device storage**,
-and the piece that needs to run 24/7 — the companion daemon — runs on a VPS or
+and the piece that needs to run 24/7, the companion daemon, runs on a VPS or
 a Termux box *you* control, reachable through a shared secret only your phone
 knows. The app talks to whatever OpenAI-compatible endpoint you point it at:
 OpenAI, OpenRouter, Gemini, Anthropic, a local llama.cpp server, anything.
@@ -85,8 +85,8 @@ flutter build apk --release
 ## Self-host the 24/7 daemon
 
 The daemon is what lets a phone assistant actually *do* things while you
-sleep. It installs itself — detecting systemd, Termux/runit, or falling back
-to a plain pidfile controller — and health-gates every success message, so a
+sleep. It installs itself, detecting systemd, Termux/runit, or falling back
+to a plain pidfile controller, and health-gates every success message, so a
 broken install fails honestly instead of pretending.
 
 ```bash

@@ -1,6 +1,6 @@
 # v1.26.0 — Movement 70: Anything, Securely
 
-The agent can now finish sign-ins and arbitrary web tasks end-to-end — and gained a real command line on its own VPS — with every security invariant intact.
+The agent can now finish sign-ins and arbitrary web tasks end-to-end, and gained a real command line on its own VPS, with every security invariant intact.
 
 ## The browser can finally SEE
 - New `describe` action: screenshot on the VPS → the phone's own vision model → an exhaustive, literal text description of every field, button, link and visible prompt. The AI stops guessing what a form asks for and never needs the user to read the page aloud.

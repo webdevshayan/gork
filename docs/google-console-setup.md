@@ -78,7 +78,7 @@ credentials.json**. The app:
 1. checks the file is really Cloud Console credentials (OAuth client or
    service account),
 2. POSTs it once to the VPS over your configured VPS URL + token,
-3. shows the verdict — *"Credentials sealed on the VPS"* — which is a
+3. shows the verdict — *"Credentials sealed on the VPS"*, which is a
    **status boolean**; the server does not have an endpoint that returns
    the secret, ever.
 

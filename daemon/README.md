@@ -42,7 +42,7 @@ GORK_API_KEY=sk-... GORK_MODEL=gpt-4o-mini NTFY_TOPIC=gork-a-long-random-name \
   unset and printed at the end (the app needs the same value in
   **Cloud Computer → secret**). `/health` stays open for liveness checks;
   every other endpoint requires the `X-Gork-Secret` header.
-- `GORK_PORT` — listen port (default 8787). `GORK_BACKEND` — force
+- `GORK_PORT` (listen port, default 8787). `GORK_BACKEND` forces
   `systemd` / `termux-services` / `ctl`. `GORK_NO_START=1` — install without
   starting.
 
@@ -63,7 +63,7 @@ every boot path, so the daemon comes up no matter which one fires:
   created even if the Boot app is not installed yet; installing it later
   picks the script up). Includes `termux-wake-lock`.
 - **Shell profiles** — `~/.bashrc` + `~/.profile` hooks, and
-  `/etc/profile.d/gork-autostart.sh` where writable — this covers plain
+  `/etc/profile.d/gork-autostart.sh` where writable, which covers plain
   Termux and proot/chroot distro shells with no Boot app at all.
 - **cron** — a `@reboot` line when crontab exists.
 
@@ -133,7 +133,7 @@ install one-liner does the same, but this one needs nothing but the CLI:
 gork daemon update
 ```
 
-It hard-syncs the source to origin's default branch (fetch + reset — the
+It hard-syncs the source to origin's default branch (fetch + reset; the
 install dir is managed, never hand-edited), runs `dart pub get`, rewrites
 the `gork` launcher wrapper(s) in PATH (old wrappers missing GORK_SRC_DIR
 heal here), re-applies the boot hooks, restarts the daemon through
@@ -149,8 +149,8 @@ tasks or sealed secrets, and never asks you to re-enter anything.
 
 ### The agent browser (private · persistent · lightweight)
 
-A headless Chromium the AI drives exactly like a human — navigate, click,
-type, read, back, scroll, screenshot — over the phone's tool registry
+A headless Chromium the AI drives exactly like a human (navigate, click,
+type, read, back, scroll, screenshot) over the phone's tool registry
 (`POST /v1/browser/op`). Three guarantees:
 
 - **Private**: a dedicated profile at `$GORK_HOME/browser-profile`
@@ -202,13 +202,13 @@ bash test/installer_test.sh   # backend detection, ctl lifecycle, honest starts,
   not real systemd. The installer now detects this and uses `gork daemon
   start` instead; older installs left a dead unit behind, which is why
   nothing was listening.
-- **`error: daemon source not found (probed: ...) — re-run the gork installer`** —
+- **`error: daemon source not found (probed: ...) — re-run the gork installer`**:
   the install tree is stale or broken: `bin/gork_daemon.dart` is missing where
   the installer put the source. Older installers swallowed a failed
   `git pull`, so an outdated clone kept "passing" while the daemon could
   never start. The installer now verifies the entrypoint after every
   update, hard-syncs to origin (fetch + reset, or a fresh re-clone), and
-  refuses to continue without it — re-running the installer repairs the box.
+  refuses to continue without it; re-running the installer repairs the box.
 - **`port 8787 already serves /health, but no pidfile points at it`** — a
   stale daemon from a previous install still owns the port. Find it with
   `ss -tlnp | grep 8787`, kill it, start again (or change `GORK_PORT`).

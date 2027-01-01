@@ -91,13 +91,13 @@ with `dpkg-deb -x <deb> <dir>`.
 3. **flutter_tools repository patch** — run
    `scripts/patch_flutter_tools_repos.sh` once (Aliyun before mavenCentral
    in the included build; otherwise `kotlin-build-tools-impl` 429s and
-   `assembleRelease` dies in 15 s — this killed v1.6.0 build attempt #1).
+   `assembleRelease` dies in 15 s, which killed v1.6.0 build attempt #1).
 4. **JDK with `javac`** — the sandbox's `/usr/lib/jvm/java-21-openjdk-amd64`
    is JRE-only; gradle dies with "does not provide the required
    capabilities: [JAVA_COMPILER]" after five minutes of real work
    (v1.6.0 attempt #2). Fix: `apt-get download openjdk-21-jdk-headless
    openjdk-21-jre-headless`, extract both into `/home/z/tools/jdk21-root`,
-   point `JAVA_HOME` there (env.sh does). The JRE deb is required — the
+   point `JAVA_HOME` there (env.sh does). The JRE deb is required: the
    JDK deb alone lacks `libjli.so` and `javac` cannot even start.
 5. **llvm-19 for the strip shims** — `apt-get download llvm-19 libllvm19`,
    extract into `/home/z/tools/llvm19-root`. GNU binutils here is
