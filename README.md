@@ -134,6 +134,10 @@ The [movement log](docs/BUILD_LOG.md) shows what a finished movement looks
 like. If you are fixing a bug, the regression test *is* the pull request —
 everything else is commentary.
 
+## Behind the code
+
+This project is built AI-assisted, and the git history shows it: some commits were written by coding agents working from a task plan, and the issue tracker mixes agent-opened plan items with human review findings. What stays human: the direction, the tradeoffs, and the sign-off on what ships. Security incidents are documented in SECURITY.md rather than scrubbed — the signing-key incident (issue #51) is disclosed there in full.
+
 ## License
 
 [MIT](LICENSE) — © Shayan Ali Jalbani. Do anything; attribution appreciated.
