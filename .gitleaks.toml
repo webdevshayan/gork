@@ -1,0 +1,21 @@
+# gitleaks config — default rules plus the class of incident from issue #51.
+# Default rules miss short non-token secrets (verified: full-history scan with
+# defaults returned 0 findings on this repo). Rules below match the KEY NAMES
+# on signing/env paths, so no secret value ever appears in reports or baselines.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "android-signing-props"
+description = "Android signing material committed (key.properties containing storePassword/keyPassword)"
+regex = '''(?i)(storePassword|keyPassword)\s*='''
+path = '''(?i)key\.properties$'''
+tags = ["android", "signing"]
+
+[[rules]]
+id = "committed-env-file"
+description = "A real .env file committed with credential assignments"
+regex = '''(?i)^\s*[A-Za-z_]*?(API_?KEY|SECRET|TOKEN|PASSWORD|PASSPHRASE)[A-Za-z_0-9]*\s*='''
+path = '''(?i)(^|/)\.env(\.|$)'''
+tags = ["env", "secrets"]

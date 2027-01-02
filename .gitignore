@@ -67,3 +67,6 @@ id_rsa*
 .vercel/
 .env.*
 !.env.example
+
+# gitleaks runtime output
+gitleaks-report.json
