@@ -54,3 +54,16 @@ mind/data/
 mind/*.log
 .secrets/
 node_modules/
+
+# secrets / signing material — root-level defense in depth (issue #51)
+**/key.properties
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+id_rsa*
+.aws/
+.vercel/
+.env.*
+!.env.example
