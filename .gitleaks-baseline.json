@@ -1,0 +1,98 @@
+[
+ {
+  "RuleID": "android-signing-props",
+  "Description": "Android signing material committed (key.properties with storePassword/keyPassword)",
+  "StartLine": 14,
+  "EndLine": 14,
+  "StartColumn": 2,
+  "EndColumn": 32,
+  "Match": "REDACTED=gork-release-2026",
+  "Secret": "REDACTED",
+  "File": "android/key.properties",
+  "SymlinkFile": "",
+  "Commit": "242593827816f8b3cf8963f88fcc101d77fa580e",
+  "Link": "https://github.com/webdevshayan/gork/blob/242593827816f8b3cf8963f88fcc101d77fa580e/android/key.properties#L14",
+  "Entropy": 3.0269868,
+  "Author": "webdevshayan",
+  "Email": "webdevshayan@gmail.com",
+  "Date": "2026-11-19T05:05:32Z",
+  "Message": "Movement 62: Google login on YOUR server (one tap, every tool), never-losable chat on the VPS with reply notifications, Settings › Preferences, chat as the landing surface, pinned signing (no more 'package has conflicts'), realtime install-permission probing\n\nGOOGLE, THE REAL FLOW (the ask: credentials.json -\u003e the server creates the\nlogin -\u003e the app connects the account -\u003e Gmail/Docs/YouTube): the sealed\ncredentials.json IS the OAuth client. The phone runs Google's loopback\nflow: a local 127.0.0.1 listener, the consent page in the browser (built by\nthe daemon from the SEALED client — the secret never leaves the box), the\ncode exchanged on the VPS, the refresh token + profile (name, email, tool\nscopes) sealed in the vault. The Google screen's 'Add account' token-paste\nis now 'Add manually'; the primary button is 'Connect with Google' — one\ntap, consent once, every tool. New daemon routes: /v1/google/consent/start,\n/v1/google/exchange, /v1/google/accounts (labels only), /v1/google/revoke.\nMainActivity gains openUrl (no new plugins, the JNI-less build stays).\n\nNEVER-LOSABLE CHAT, NOW ACTUALLY TRUE: the phone's outbox spoke endpoints\nthat DID NOT EXIST on the daemon — every VPS-configured message 404'd into\n'failed'. The daemon now has POST /v1/messages (persist to jobs.json FIRST,\nthen process), GET /v1/jobs/\u003cid\u003e, GET /v1/conversations/\u003cid\u003e/messages.\nJobs run through a sequential chain (no jobs.json write races), answers are\nstored server-side, and the phone polls finished jobs on resume -\u003e a local\nnotification 'gork — response ready' with the reply's first lines. The\nphone can die; the answer completes on the VPS and is pulled when it\nreturns. ntfy pushes carry the preview too (tasks already did).\n\nSETTINGS › PREFERENCES: the theme moved off Home into a real Settings page\n(Preferences | About tabs; About carries version + updates). Same ui.theme\npref — choices carry over. Home keeps weather + panels.\n\nCHAT IS THE LANDING SURFACE: the app opens into the conversation; Home is\none tap away. Onboarding, shell and navigation tests updated to match.\n\n'PACKAGE HAS CONFLICTS' FIXED AT THE ROOT: release builds signed with the\ndebug keystore, which the build box REGENERATES on every recycle — every\nAPK then collided with the installed app. android/app/gork-release.keystore\n+ key.properties are committed on purpose (see android/.gitignore) and the\nrelease buildType uses them: every future build signs identically. ONE\nuninstall-\u003einstall migrates; updates install in place from now on.\n\nREALTIME PERMISSIONS: the Updates screen re-probes 'Install unknown apps'\non every app resume (was stale until re-entry) — the flip from 'Open\ninstall settings' to 'Install' happens the moment you come back.\n\nTests: daemon 91/91 dart (jobs e2e incl. persistence + failure honesty;\nGoogle consent/exchange/revoke with mocked Google endpoints) + 29/29\ninstaller bash; app 406/406; analyzer 0 errors. Daemon:  ships all of it — config, keys, vault, tasks kept.",
+  "Tags": [
+   "android",
+   "signing"
+  ],
+  "Fingerprint": "242593827816f8b3cf8963f88fcc101d77fa580e:android/key.properties:android-signing-props:14"
+ },
+ {
+  "RuleID": "android-signing-props",
+  "Description": "Android signing material committed (key.properties with storePassword/keyPassword)",
+  "StartLine": 16,
+  "EndLine": 16,
+  "StartColumn": 2,
+  "EndColumn": 30,
+  "Match": "REDACTED=gork-release-2026",
+  "Secret": "REDACTED",
+  "File": "android/key.properties",
+  "SymlinkFile": "",
+  "Commit": "242593827816f8b3cf8963f88fcc101d77fa580e",
+  "Link": "https://github.com/webdevshayan/gork/blob/242593827816f8b3cf8963f88fcc101d77fa580e/android/key.properties#L16",
+  "Entropy": 3.2776134,
+  "Author": "webdevshayan",
+  "Email": "webdevshayan@gmail.com",
+  "Date": "2026-11-19T05:05:32Z",
+  "Message": "Movement 62: Google login on YOUR server (one tap, every tool), never-losable chat on the VPS with reply notifications, Settings › Preferences, chat as the landing surface, pinned signing (no more 'package has conflicts'), realtime install-permission probing\n\nGOOGLE, THE REAL FLOW (the ask: credentials.json -\u003e the server creates the\nlogin -\u003e the app connects the account -\u003e Gmail/Docs/YouTube): the sealed\ncredentials.json IS the OAuth client. The phone runs Google's loopback\nflow: a local 127.0.0.1 listener, the consent page in the browser (built by\nthe daemon from the SEALED client — the secret never leaves the box), the\ncode exchanged on the VPS, the refresh token + profile (name, email, tool\nscopes) sealed in the vault. The Google screen's 'Add account' token-paste\nis now 'Add manually'; the primary button is 'Connect with Google' — one\ntap, consent once, every tool. New daemon routes: /v1/google/consent/start,\n/v1/google/exchange, /v1/google/accounts (labels only), /v1/google/revoke.\nMainActivity gains openUrl (no new plugins, the JNI-less build stays).\n\nNEVER-LOSABLE CHAT, NOW ACTUALLY TRUE: the phone's outbox spoke endpoints\nthat DID NOT EXIST on the daemon — every VPS-configured message 404'd into\n'failed'. The daemon now has POST /v1/messages (persist to jobs.json FIRST,\nthen process), GET /v1/jobs/\u003cid\u003e, GET /v1/conversations/\u003cid\u003e/messages.\nJobs run through a sequential chain (no jobs.json write races), answers are\nstored server-side, and the phone polls finished jobs on resume -\u003e a local\nnotification 'gork — response ready' with the reply's first lines. The\nphone can die; the answer completes on the VPS and is pulled when it\nreturns. ntfy pushes carry the preview too (tasks already did).\n\nSETTINGS › PREFERENCES: the theme moved off Home into a real Settings page\n(Preferences | About tabs; About carries version + updates). Same ui.theme\npref — choices carry over. Home keeps weather + panels.\n\nCHAT IS THE LANDING SURFACE: the app opens into the conversation; Home is\none tap away. Onboarding, shell and navigation tests updated to match.\n\n'PACKAGE HAS CONFLICTS' FIXED AT THE ROOT: release builds signed with the\ndebug keystore, which the build box REGENERATES on every recycle — every\nAPK then collided with the installed app. android/app/gork-release.keystore\n+ key.properties are committed on purpose (see android/.gitignore) and the\nrelease buildType uses them: every future build signs identically. ONE\nuninstall-\u003einstall migrates; updates install in place from now on.\n\nREALTIME PERMISSIONS: the Updates screen re-probes 'Install unknown apps'\non every app resume (was stale until re-entry) — the flip from 'Open\ninstall settings' to 'Install' happens the moment you come back.\n\nTests: daemon 91/91 dart (jobs e2e incl. persistence + failure honesty;\nGoogle consent/exchange/revoke with mocked Google endpoints) + 29/29\ninstaller bash; app 406/406; analyzer 0 errors. Daemon:  ships all of it — config, keys, vault, tasks kept.",
+  "Tags": [
+   "android",
+   "signing"
+  ],
+  "Fingerprint": "242593827816f8b3cf8963f88fcc101d77fa580e:android/key.properties:android-signing-props:16"
+ },
+ {
+  "RuleID": "android-signing-props",
+  "Description": "Android signing material committed (key.properties with storePassword/keyPassword)",
+  "StartLine": 14,
+  "EndLine": 14,
+  "StartColumn": 2,
+  "EndColumn": 32,
+  "Match": "REDACTED=gork-release-2026",
+  "Secret": "REDACTED",
+  "File": "android/key.properties",
+  "SymlinkFile": "",
+  "Commit": "d0f889f91383711037034e01cd5418e6f6196580",
+  "Link": "https://github.com/webdevshayan/gork/blob/d0f889f91383711037034e01cd5418e6f6196580/android/key.properties#L14",
+  "Entropy": 3.0269868,
+  "Author": "webdevshayan",
+  "Email": "webdevshayan@gmail.com",
+  "Date": "2026-11-19T05:05:32Z",
+  "Message": "Movement 62: Google login on YOUR server (one tap, every tool), never-losable chat on the VPS with reply notifications, Settings › Preferences, chat as the landing surface, pinned signing (no more 'package has conflicts'), realtime install-permission probing\n\nGOOGLE, THE REAL FLOW (the ask: credentials.json -\u003e the server creates the\nlogin -\u003e the app connects the account -\u003e Gmail/Docs/YouTube): the sealed\ncredentials.json IS the OAuth client. The phone runs Google's loopback\nflow: a local 127.0.0.1 listener, the consent page in the browser (built by\nthe daemon from the SEALED client — the secret never leaves the box), the\ncode exchanged on the VPS, the refresh token + profile (name, email, tool\nscopes) sealed in the vault. The Google screen's 'Add account' token-paste\nis now 'Add manually'; the primary button is 'Connect with Google' — one\ntap, consent once, every tool. New daemon routes: /v1/google/consent/start,\n/v1/google/exchange, /v1/google/accounts (labels only), /v1/google/revoke.\nMainActivity gains openUrl (no new plugins, the JNI-less build stays).\n\nNEVER-LOSABLE CHAT, NOW ACTUALLY TRUE: the phone's outbox spoke endpoints\nthat DID NOT EXIST on the daemon — every VPS-configured message 404'd into\n'failed'. The daemon now has POST /v1/messages (persist to jobs.json FIRST,\nthen process), GET /v1/jobs/\u003cid\u003e, GET /v1/conversations/\u003cid\u003e/messages.\nJobs run through a sequential chain (no jobs.json write races), answers are\nstored server-side, and the phone polls finished jobs on resume -\u003e a local\nnotification 'gork — response ready' with the reply's first lines. The\nphone can die; the answer completes on the VPS and is pulled when it\nreturns. ntfy pushes carry the preview too (tasks already did).\n\nSETTINGS › PREFERENCES: the theme moved off Home into a real Settings page\n(Preferences | About tabs; About carries version + updates). Same ui.theme\npref — choices carry over. Home keeps weather + panels.\n\nCHAT IS THE LANDING SURFACE: the app opens into the conversation; Home is\none tap away. Onboarding, shell and navigation tests updated to match.\n\n'PACKAGE HAS CONFLICTS' FIXED AT THE ROOT: release builds signed with the\ndebug keystore, which the build box REGENERATES on every recycle — every\nAPK then collided with the installed app. android/app/gork-release.keystore\n+ key.properties are committed on purpose (see android/.gitignore) and the\nrelease buildType uses them: every future build signs identically. ONE\nuninstall-\u003einstall migrates; updates install in place from now on.\n\nREALTIME PERMISSIONS: the Updates screen re-probes 'Install unknown apps'\non every app resume (was stale until re-entry) — the flip from 'Open\ninstall settings' to 'Install' happens the moment you come back.\n\nTests: daemon 91/91 dart (jobs e2e incl. persistence + failure honesty;\nGoogle consent/exchange/revoke with mocked Google endpoints) + 29/29\ninstaller bash; app 406/406; analyzer 0 errors. Daemon:  ships all of it — config, keys, vault, tasks kept.",
+  "Tags": [
+   "android",
+   "signing"
+  ],
+  "Fingerprint": "d0f889f91383711037034e01cd5418e6f6196580:android/key.properties:android-signing-props:14"
+ },
+ {
+  "RuleID": "android-signing-props",
+  "Description": "Android signing material committed (key.properties with storePassword/keyPassword)",
+  "StartLine": 16,
+  "EndLine": 16,
+  "StartColumn": 2,
+  "EndColumn": 30,
+  "Match": "REDACTED=gork-release-2026",
+  "Secret": "REDACTED",
+  "File": "android/key.properties",
+  "SymlinkFile": "",
+  "Commit": "d0f889f91383711037034e01cd5418e6f6196580",
+  "Link": "https://github.com/webdevshayan/gork/blob/d0f889f91383711037034e01cd5418e6f6196580/android/key.properties#L16",
+  "Entropy": 3.2776134,
+  "Author": "webdevshayan",
+  "Email": "webdevshayan@gmail.com",
+  "Date": "2026-11-19T05:05:32Z",
+  "Message": "Movement 62: Google login on YOUR server (one tap, every tool), never-losable chat on the VPS with reply notifications, Settings › Preferences, chat as the landing surface, pinned signing (no more 'package has conflicts'), realtime install-permission probing\n\nGOOGLE, THE REAL FLOW (the ask: credentials.json -\u003e the server creates the\nlogin -\u003e the app connects the account -\u003e Gmail/Docs/YouTube): the sealed\ncredentials.json IS the OAuth client. The phone runs Google's loopback\nflow: a local 127.0.0.1 listener, the consent page in the browser (built by\nthe daemon from the SEALED client — the secret never leaves the box), the\ncode exchanged on the VPS, the refresh token + profile (name, email, tool\nscopes) sealed in the vault. The Google screen's 'Add account' token-paste\nis now 'Add manually'; the primary button is 'Connect with Google' — one\ntap, consent once, every tool. New daemon routes: /v1/google/consent/start,\n/v1/google/exchange, /v1/google/accounts (labels only), /v1/google/revoke.\nMainActivity gains openUrl (no new plugins, the JNI-less build stays).\n\nNEVER-LOSABLE CHAT, NOW ACTUALLY TRUE: the phone's outbox spoke endpoints\nthat DID NOT EXIST on the daemon — every VPS-configured message 404'd into\n'failed'. The daemon now has POST /v1/messages (persist to jobs.json FIRST,\nthen process), GET /v1/jobs/\u003cid\u003e, GET /v1/conversations/\u003cid\u003e/messages.\nJobs run through a sequential chain (no jobs.json write races), answers are\nstored server-side, and the phone polls finished jobs on resume -\u003e a local\nnotification 'gork — response ready' with the reply's first lines. The\nphone can die; the answer completes on the VPS and is pulled when it\nreturns. ntfy pushes carry the preview too (tasks already did).\n\nSETTINGS › PREFERENCES: the theme moved off Home into a real Settings page\n(Preferences | About tabs; About carries version + updates). Same ui.theme\npref — choices carry over. Home keeps weather + panels.\n\nCHAT IS THE LANDING SURFACE: the app opens into the conversation; Home is\none tap away. Onboarding, shell and navigation tests updated to match.\n\n'PACKAGE HAS CONFLICTS' FIXED AT THE ROOT: release builds signed with the\ndebug keystore, which the build box REGENERATES on every recycle — every\nAPK then collided with the installed app. android/app/gork-release.keystore\n+ key.properties are committed on purpose (see android/.gitignore) and the\nrelease buildType uses them: every future build signs identically. ONE\nuninstall-\u003einstall migrates; updates install in place from now on.\n\nREALTIME PERMISSIONS: the Updates screen re-probes 'Install unknown apps'\non every app resume (was stale until re-entry) — the flip from 'Open\ninstall settings' to 'Install' happens the moment you come back.\n\nTests: daemon 91/91 dart (jobs e2e incl. persistence + failure honesty;\nGoogle consent/exchange/revoke with mocked Google endpoints) + 29/29\ninstaller bash; app 406/406; analyzer 0 errors. Daemon:  ships all of it — config, keys, vault, tasks kept.",
+  "Tags": [
+   "android",
+   "signing"
+  ],
+  "Fingerprint": "d0f889f91383711037034e01cd5418e6f6196580:android/key.properties:android-signing-props:16"
+ }
+]

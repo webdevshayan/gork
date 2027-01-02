@@ -1,0 +1,21 @@
+# gitleaks config — default rules plus the class of incident from issue #51:
+# storePassword/keyPassword style signing material and committed .env files.
+# Default rules alone miss short non-token secrets (verified: full-history scan
+# with defaults returned 0 findings on this repo).
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "android-signing-props"
+description = "Android signing material committed (key.properties with storePassword/keyPassword)"
+regex = '''(?i)(storePassword|keyPassword)\s*=\s*\S+'''
+path = '''(?i)key\.properties$'''
+tags = ["android", "signing"]
+
+[[rules]]
+id = "committed-env-file"
+description = "A real .env file committed (KEY/TOKEN/SECRET/PASSWORD assignments)"
+regex = '''(?i)(api_?key|secret|token|password|passphrase)\s*=\s*["']?[^"'\s]{8,}'''
+path = '''(?i)(^|/)\.env(\.|$)'''
+tags = ["env", "secrets"]
